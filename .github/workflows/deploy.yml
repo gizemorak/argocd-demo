@@ -1,0 +1,62 @@
+# Week7.API (GitOps): main'e her merge'de image'ı build edip GHCR'ye gönderir,
+# sonra deployment.yaml'daki image etiketini güncelleyip repoya commit'ler.
+# Cluster'a bu workflow dokunmaz: deploy'u cluster içindeki Argo CD yapar.
+# Adımların açıklaması: README.md
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths: # sadece API kodu değişince çalışır
+      - "Week7.API/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch: # Actions sekmesinden elle çalıştırmak için
+
+permissions:
+  contents: write # etiket commit'ini repoya push etmek için
+  packages: write # GHCR'ye image göndermek için
+
+# Aynı anda iki çalışma olursa ikisi de manifest'e commit atmaya çalışmasın.
+concurrency:
+  group: week7-api
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/gizemorak/argocd-demo # GHCR adları küçük harf olmalı
+  APP_DIR: .
+
+jobs:
+  build-and-update-manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Her commit'e özel etiket: sha-1a2b3c4.
+      - name: Image etiketi
+        run: echo "TAG=sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Docker build ve push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build --build-arg APP_VERSION=$TAG -t $IMAGE:$TAG -t $IMAGE:latest $APP_DIR/Week7.API
+          docker push --all-tags $IMAGE
+
+      # GitOps adımı: istenen durum (yeni image etiketi) Git'e yazılır.
+      # GITHUB_TOKEN ile yapılan push yeni bir workflow tetiklemez, döngü oluşmaz.
+      - name: Manifest'teki image etiketini güncelle ve commit'le
+        run: |
+          sed -i -E "s|(image: $IMAGE):.*|\1:$TAG|" $APP_DIR/manifests/deployment.yaml
+          if git diff --quiet $APP_DIR/manifests/deployment.yaml; then
+            echo "Etiket zaten güncel, commit gerekmiyor."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add $APP_DIR/manifests/deployment.yaml
+          git commit -m "week7-api: image etiketini $TAG yap"
+          # Bu sırada main'e başka commit geldiyse önce onu al.
+          git pull --rebase origin main
+          git push origin HEAD:main

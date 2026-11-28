@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: week7-api
+  namespace: week7
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: week7-api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1 # yeni sürümde önce 1 fazla pod açılır
+      maxUnavailable: 0 # yeni pod hazır olmadan eski pod kapatılmaz
+  template:
+    metadata:
+      labels:
+        app: week7-api
+    spec:
+      # GHCR'deki private image'ı çekmek için kullanılan secret.
+      # Argo CD bu secret'ı oluşturmaz, cluster'da bir kez elle oluşturulur (bkz. argo-cd.md).
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      containers:
+        - name: week7-api
+          # GitHub Actions bu satırdaki etiketi yeni commit'in etiketiyle (sha-xxxxxxx) değiştirip
+          # repoya commit'ler. Argo CD bu commit'i görür ve cluster'ı günceller.
+          image: ghcr.io/gizemorak/argocd-demo:latest
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          # Pod kapanırken önce 5 saniye bekler, sonra uygulamaya SIGTERM gönderilir.
+          # Rolling update sırasında kapanan pod'a giden isteklerin başarısız olmasını önler.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5

@@ -1,0 +1,29 @@
+# Argo CD'ye "bu Git klasörünü izle ve cluster'ı ona eşitle" der.
+# Bir kez elle uygulanır: kubectl apply -f argocd/application.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: week7-api
+  namespace: argocd # Application kaynakları Argo CD'nin kendi namespace'inde durur
+spec:
+  project: default
+
+  # Kaynak: izlenecek repo, branch ve klasör.
+  # Repo private ise Argo CD'ye repo erişimi tanımlanmalı (bkz. argo-cd.md, Sorun giderme).
+  source:
+    repoURL: https://github.com/gizemorak/argocd-demo.git
+    targetRevision: main
+    path: manifests
+
+  # Hedef: manifest'lerin uygulanacağı cluster ve namespace.
+  # https://kubernetes.default.svc = Argo CD'nin çalıştığı cluster'ın kendisi.
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: week7
+
+  syncPolicy:
+    automated:
+      prune: true # Git'ten silinen kaynak cluster'dan da silinir
+      selfHeal: true # cluster'da elle yapılan değişiklik Git'teki hale geri döndürülür
+    syncOptions:
+      - CreateNamespace=true # week7 namespace'i yoksa oluşturur

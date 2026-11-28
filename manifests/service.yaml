@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: week7-api
+  namespace: week7
+spec:
+  # ClusterIP: Service sadece cluster içinden erişilebilir.
+  # Dışarı açmak için week-6/GatewayAPI'deki gibi bir HTTPRoute eklenebilir.
+  type: ClusterIP
+  selector:
+    app: week7-api
+  ports:
+    - port: 80 # Service'in portu
+      targetPort: 8080 # container'ın dinlediği port
