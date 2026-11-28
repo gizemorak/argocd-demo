@@ -21,8 +21,11 @@ git push ──► Actions: build + push ──► ghcr.io/gizemorak/argocd-demo
 Week7.API/                     # .NET 10 API ve Dockerfile
 manifests/                     # Argo CD'nin izlediği klasör
 ├── deployment.yaml
-└── service.yaml
+├── service.yaml
+├── gateway.yaml               # week7.kiteloomstudio.com, port 8000 (Traefik)
+└── httproute.yaml             # / → week7-api:80
 argocd/application.yaml        # Argo CD Application (bir kez elle uygulanır)
+cluster/traefik-config.yaml    # Traefik'in Gateway API desteği + LB ayarları (bir kez elle uygulanır)
 ```
 
 ## Kurulum
@@ -73,6 +76,57 @@ kubectl -n week7 get pods
 kubectl -n week7 port-forward svc/week7-api 8081:80
 curl http://localhost:8081/
 ```
+
+### 6. Alan adıyla dışarı açma (Gateway API)
+
+Önce Traefik'in Gateway API desteğini açın. Bu dosya cluster seviyesinde bir ayardır
+(`kube-system` namespace'i), bu yüzden `manifests/` içinde değil ve Argo CD yönetmez. Bir kez elle uygulanır:
+
+```bash
+kubectl apply -f cluster/traefik-config.yaml
+```
+
+Traefik kapalıysa (hetzner-k3s varsayılanı) `cluster.yaml` içinde `addons.traefik.enabled: true` yapıp
+`hetzner-k3s create --config cluster.yaml` çalıştırın. Ayrıntılar: eğitim reposu, week-6 `GatewayAPI/gateway-api.md` 1. adım.
+
+Doğrulayın: `kubectl get gatewayclass` çıktısında `traefik` `ACCEPTED: True` görünmeli.
+
+**Yeni load balancer gerekmez.** Traefik için açılmış LB, arkasındaki tüm Gateway'lere hizmet eder.
+Traefik isteği alan adına (`Host` header'ı) göre doğru Gateway'e ayırır:
+
+```text
+                          ┌─► order.kiteloomstudio.com → week6-gateway → week6-api
+Hetzner LB "traefik" :80 ─► Traefik :8000
+                          └─► week7.kiteloomstudio.com → week7-gateway → week7-api
+```
+
+| Dosya | Ne yapar |
+|---|---|
+| `manifests/gateway.yaml` | `week7` namespace'inde Gateway: `week7.kiteloomstudio.com`, port `8000` |
+| `manifests/httproute.yaml` | `/` ile başlayan tüm istekleri `week7-api:80`'e gönderir |
+
+Dosyalar `manifests/` içinde olduğu için `kubectl apply` yapılmaz, **push edilir**, Argo CD uygular.
+Bu commit `Week7.API/` değiştirmediği için workflow çalışmaz.
+
+```bash
+kubectl -n argocd get applications          # Synced / Healthy
+kubectl -n week7 get gateway,httproute      # PROGRAMMED: True, ADDRESS = Traefik LB IP'si
+```
+
+DNS kaydı eklemeden test:
+
+```bash
+curl -H "Host: week7.kiteloomstudio.com" http://<traefik-LB-IP>/
+```
+
+Cloudflare'de `A` kaydı: Name `week7`, IPv4 Traefik LB IP'si, Proxy status **DNS only**. Sonra:
+
+```bash
+curl http://week7.kiteloomstudio.com/
+```
+
+> Alan adı farklıysa `gateway.yaml` ve `httproute.yaml` içindeki iki `hostname` değerini birlikte değiştirin.
+> Uyuşmazlarsa route Gateway'e bağlanmaz (`attachedRoutes=0`).
 
 ## Denemeler
 

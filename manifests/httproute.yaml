@@ -1,0 +1,19 @@
+# Yönlendirme kuralı: week7.kiteloomstudio.com'a gelen tüm istekleri week7-api Service'ine gönderir.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: week7-api
+  namespace: week7
+spec:
+  parentRefs:
+    - name: week7-gateway # gateway.yaml. Namespace yazılmadığında route ile aynı namespace (week7) aranır.
+  hostnames:
+    - week7.kiteloomstudio.com # Gateway listener'ının hostname'iyle aynı olmalı
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: / # tüm path'ler: /, /health ...
+      backendRefs:
+        - name: week7-api # service.yaml (ClusterIP kalır, dışarıya açılmaz)
+          port: 80 # Service'in portu (container portu 8080 değil)

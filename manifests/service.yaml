@@ -5,7 +5,7 @@ metadata:
   namespace: week7
 spec:
   # ClusterIP: Service sadece cluster içinden erişilebilir.
-  # Dışarı açmak için week-6/GatewayAPI'deki gibi bir HTTPRoute eklenebilir.
+  # Dışarıdan erişim gateway.yaml + httproute.yaml üzerinden, Traefik'in LB'si ile olur.
   type: ClusterIP
   selector:
     app: week7-api
