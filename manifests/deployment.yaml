@@ -26,7 +26,7 @@ spec:
         - name: week7-api
           # GitHub Actions bu satırdaki etiketi yeni commit'in etiketiyle (sha-xxxxxxx) değiştirip
           # repoya commit'ler. Argo CD bu commit'i görür ve cluster'ı günceller.
-          image: ghcr.io/gizemorak/argocd-demo:sha-a8f557f
+          image: ghcr.io/gizemorak/argocd-demo:sha-ddfac30
           ports:
             - containerPort: 8080
           resources:
