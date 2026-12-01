@@ -22,7 +22,7 @@ Week7.API/                     # .NET 10 API ve Dockerfile
 manifests/                     # Argo CD'nin izlediği klasör
 ├── deployment.yaml
 ├── service.yaml
-├── gateway.yaml               # week7.kiteloomstudio.com, port 8000 (Traefik)
+├── gateway.yaml               # week7.2.31.217.125.sslip.io, port 8000 (Traefik)
 └── httproute.yaml             # / → week7-api:80
 argocd/application.yaml        # Argo CD Application (bir kez elle uygulanır)
 cluster/traefik-config.yaml    # Traefik'in Gateway API desteği + LB ayarları (bir kez elle uygulanır)
@@ -30,15 +30,58 @@ cluster/traefik-config.yaml    # Traefik'in Gateway API desteği + LB ayarları 
 
 ## Kurulum
 
-Ön koşul: Argo CD kurulu bir k3s cluster'ı ve `kubectl` ile o cluster'a erişim.
+Ön koşul: bir k3s cluster'ı ve `kubectl` ile o cluster'a admin erişimi.
 
-### 1. GitHub repo ayarları
+### 1. Argo CD'yi kurun
+
+```bash
+kubectl create namespace argocd
+kubectl apply -n argocd --server-side --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+```
+
+> `stable` her zaman son sürümü gösterir. Tekrarlanabilir bir kurulum için
+> `stable` yerine belirli bir sürüm etiketi (ör. `v3.x.y`) kullanın.
+> `--server-side` gerekli: Argo CD'nin CRD'leri client-side apply'ın annotation sınırını aşar.
+
+Pod'ların hazır olmasını bekleyin:
+
+```bash
+kubectl -n argocd rollout status deployment/argocd-server
+kubectl -n argocd get pods
+```
+
+#### Arayüze erişim
+
+```bash
+# İlk admin şifresi
+kubectl -n argocd get secret argocd-initial-admin-secret \
+  -o jsonpath="{.data.password}" | base64 -d; echo
+
+# Arayüzü yerel makineye açın, sonra https://localhost:8080 (kullanıcı: admin)
+kubectl -n argocd port-forward svc/argocd-server 8080:443
+```
+
+Tarayıcı self-signed sertifika uyarısı verir, bu beklenen bir durum. Giriş yaptıktan sonra şifreyi değiştirin
+ve `argocd-initial-admin-secret`'ı silin.
+
+#### Repo private ise
+
+Argo CD repoyu okuyamazsa Application `Unknown` durumunda kalır ve "repository not found" hatası verir.
+Repo erişimi ekleyin: arayüzde *Settings → Repositories*, ya da:
+
+```bash
+argocd repo add https://github.com/gizemorak/argocd-demo.git \
+  --username gizemorak --password '<repo okuma yetkili PAT>'
+```
+
+### 2. GitHub repo ayarları
 
 - *Settings → Actions → General → Workflow permissions*: **Read and write permissions** seçili olmalı.
   Bot etiket commit'ini bu izinle push eder.
 - `main` için branch protection açmayın (ya da bota bypass izni verin), yoksa bot push edemez.
 
-### 2. İlk image'ı oluşturun
+### 3. İlk image'ı oluşturun
 
 Repoyu push edin. Workflow çalışır, image'ı gönderir ve `deployment.yaml`'ı günceller.
 Bittiğinde bot commit'ini alın:
@@ -47,7 +90,7 @@ Bittiğinde bot commit'ini alın:
 git pull
 ```
 
-### 3. Image pull secret
+### 4. Image pull secret
 
 GHCR paketleri varsayılan olarak **private** oluşturulur. Cluster'ın image'ı çekebilmesi için
 `read:packages` yetkili bir PAT ile secret oluşturun:
@@ -62,7 +105,7 @@ kubectl create secret docker-registry ghcr-pull-secret -n week7 \
 > Alternatif: GitHub'da paketi (*Packages → argocd-demo → Package settings → Change visibility*)
 > public yaparsanız secret'a gerek kalmaz. O zaman `deployment.yaml`'daki `imagePullSecrets` bloğunu silin.
 
-### 4. Argo CD Application
+### 5. Argo CD Application
 
 ```bash
 kubectl apply -f argocd/application.yaml
@@ -70,14 +113,14 @@ kubectl -n argocd get applications   # SYNC: Synced, HEALTH: Healthy
 kubectl -n week7 get pods
 ```
 
-### 5. Test
+### 6. Test
 
 ```bash
 kubectl -n week7 port-forward svc/week7-api 8081:80
 curl http://localhost:8081/
 ```
 
-### 6. Alan adıyla dışarı açma (Gateway API)
+### 7. Alan adıyla dışarı açma (Gateway API)
 
 Önce Traefik'in Gateway API desteğini açın. Bu dosya cluster seviyesinde bir ayardır
 (`kube-system` namespace'i), bu yüzden `manifests/` içinde değil ve Argo CD yönetmez. Bir kez elle uygulanır:
@@ -97,12 +140,12 @@ Traefik isteği alan adına (`Host` header'ı) göre doğru Gateway'e ayırır:
 ```text
                           ┌─► order.kiteloomstudio.com → week6-gateway → week6-api
 Hetzner LB "traefik" :80 ─► Traefik :8000
-                          └─► week7.kiteloomstudio.com → week7-gateway → week7-api
+                          └─► week7.2.31.217.125.sslip.io → week7-gateway → week7-api
 ```
 
 | Dosya | Ne yapar |
 |---|---|
-| `manifests/gateway.yaml` | `week7` namespace'inde Gateway: `week7.kiteloomstudio.com`, port `8000` |
+| `manifests/gateway.yaml` | `week7` namespace'inde Gateway: `week7.2.31.217.125.sslip.io`, port `8000` |
 | `manifests/httproute.yaml` | `/` ile başlayan tüm istekleri `week7-api:80`'e gönderir |
 
 Dosyalar `manifests/` içinde olduğu için `kubectl apply` yapılmaz, **push edilir**, Argo CD uygular.
@@ -113,20 +156,23 @@ kubectl -n argocd get applications          # Synced / Healthy
 kubectl -n week7 get gateway,httproute      # PROGRAMMED: True, ADDRESS = Traefik LB IP'si
 ```
 
-DNS kaydı eklemeden test:
+Alan adı olarak [sslip.io](https://sslip.io) kullanılır: adın içindeki IP'yi döndüren ücretsiz bir DNS servisidir.
+`week7.2.31.217.125.sslip.io` → `2.31.217.125` (Traefik LB IP'si). DNS kaydı açmak ya da alan adı satın almak gerekmez.
 
 ```bash
-curl -H "Host: week7.kiteloomstudio.com" http://<traefik-LB-IP>/
+curl http://week7.2.31.217.125.sslip.io/
 ```
 
-Cloudflare'de `A` kaydı: Name `week7`, IPv4 Traefik LB IP'si, Proxy status **DNS only**. Sonra:
+Tarayıcıdan da açılabilir: http://week7.2.31.217.125.sslip.io/
 
-```bash
-curl http://week7.kiteloomstudio.com/
-```
-
-> Alan adı farklıysa `gateway.yaml` ve `httproute.yaml` içindeki iki `hostname` değerini birlikte değiştirin.
-> Uyuşmazlarsa route Gateway'e bağlanmaz (`attachedRoutes=0`).
+> **LB IP'si değişirse** (ör. cluster yeniden kurulursa) yeni IP'yi bulun ve `gateway.yaml` ile `httproute.yaml`
+> içindeki iki `hostname` değerini birlikte güncelleyin. Uyuşmazlarsa route Gateway'e bağlanmaz (`attachedRoutes=0`).
+>
+> ```bash
+> kubectl -n kube-system get svc traefik -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+> ```
+>
+> Kendi alan adınız olursa aynı iki değeri onunla değiştirip DNS'te Traefik LB IP'sine bir `A` kaydı açmanız yeterli.
 
 ## Denemeler
 
@@ -155,14 +201,20 @@ Revert sadece `manifests/` dosyasını değiştirdiği için workflow tekrar ça
 
 | Belirti | Sebep / çözüm |
 |---|---|
-| Pod'lar `ImagePullBackOff` | Pull secret yok ya da token yanlış (3. adım), veya image henüz build edilmedi (2. adım) |
-| Workflow push adımında `403` | Workflow permissions "Read and write" değil ya da `main` korumalı (1. adım) |
+| Pod'lar `ImagePullBackOff` | Pull secret yok ya da token yanlış (4. adım), veya image henüz build edilmedi (3. adım) |
+| Workflow push adımında `403` | Workflow permissions "Read and write" değil ya da `main` korumalı (2. adım) |
 | Commit geldi ama cluster değişmedi | Argo CD henüz kontrol etmedi, arayüzden **Refresh** yapın |
+| Application `Unknown`, "repository not found" | Repo private, Argo CD'ye repo erişimi ekleyin (1. adım, "Repo private ise") |
 | Push sonrası yerelde `rejected` | Bot `main`'e commit atmış. Önce `git pull --rebase`, sonra push |
 
 ## Temizlik
 
 ```bash
+# Application'da finalizer olmadığı için onu silmek week7 kaynaklarını silmez.
+# Önce Application'ı (Argo CD geri kurmasın diye), sonra namespace'i silin.
 kubectl -n argocd delete application week7-api
 kubectl delete namespace week7
+
+# Argo CD'yi de tamamen kaldırmak için:
+kubectl delete namespace argocd
 ```

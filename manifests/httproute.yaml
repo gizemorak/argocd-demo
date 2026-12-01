@@ -1,4 +1,4 @@
-# Yönlendirme kuralı: week7.kiteloomstudio.com'a gelen tüm istekleri week7-api Service'ine gönderir.
+# Yönlendirme kuralı: week7.2.31.217.125.sslip.io adresine gelen tüm istekleri week7-api Service'ine gönderir.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -8,7 +8,7 @@ spec:
   parentRefs:
     - name: week7-gateway # gateway.yaml. Namespace yazılmadığında route ile aynı namespace (week7) aranır.
   hostnames:
-    - week7.kiteloomstudio.com # Gateway listener'ının hostname'iyle aynı olmalı
+    - week7.2.31.217.125.sslip.io # Gateway listener'ının hostname'iyle aynı olmalı
   rules:
     - matches:
         - path:

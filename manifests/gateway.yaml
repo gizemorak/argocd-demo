@@ -1,4 +1,4 @@
-# Week 7'nin kendi Gateway'i: week7.kiteloomstudio.com için 8000 portunu dinler.
+# Week 7'nin kendi Gateway'i: week7.2.31.217.125.sslip.io için 8000 portunu dinler.
 # Week 6'daki week6-gateway'e dokunulmaz. İki Gateway de aynı Traefik'i ve aynı Hetzner LB'sini kullanır,
 # Traefik isteği Host header'ına (alan adına) göre doğru Gateway'e ayırır. Yeni LB açılmaz.
 # Bu dosya manifests/ içinde olduğu için Argo CD tarafından uygulanır (GitOps).
@@ -13,5 +13,5 @@ spec:
     - name: http
       protocol: HTTP
       port: 8000 # Traefik'in "web" entrypoint'i. Dışarıda LB'nin 80 portu buraya gelir.
-      hostname: week7.kiteloomstudio.com # sadece bu alan adına gelen istekler kabul edilir
+      hostname: week7.2.31.217.125.sslip.io # sadece bu alan adına gelen istekler kabul edilir
       # allowedRoutes yazılmadı, varsayılan "from: Same": sadece week7 namespace'indeki HTTPRoute'lar bağlanır
